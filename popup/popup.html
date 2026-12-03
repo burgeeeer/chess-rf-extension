@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chess.com Без ВПН</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="1" y="1" width="22" height="22" fill="#141515" stroke="#A4F474" stroke-width="1.5"/>
+          <path d="M7 6h2v2h2V6h2v2h2V6h2v4l-1.5 1.5V16H17v2H7v-2h1.5v-4.5L7 10V6z" fill="#F2F5F0"/>
+        </svg>
+        <div class="brand-copy">
+          <h1 class="title mono">CHESS.COM // РФ</h1>
+        </div>
+        <span class="brand-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+      <span id="status-pill" class="pill pill-muted mono">Выключен</span>
+    </header>
+
+    <div id="conflict-banner" class="banner banner-error" role="alert" hidden>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+      </svg>
+      <span id="conflict-text"></span>
+    </div>
+
+    <section class="card main-card">
+      <div class="card-bar mono">
+        <span class="card-tag"><i class="tag-dot" aria-hidden="true"></i>ROUTE // CHESS.COM</span>
+        <span class="card-tag-sub">ONE-CLICK</span>
+      </div>
+
+      <div class="card-inner">
+        <div class="status-block">
+          <div id="state-title" class="state-title">Доступ к Chess.com выключен</div>
+          <div id="state-sub" class="state-sub">Трафик идёт напрямую через вашего провайдера.</div>
+        </div>
+
+        <button id="btn-power" type="button" class="btn-power is-off">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/>
+          </svg>
+          <span id="btn-power-label">Включить Chess.com</span>
+        </button>
+
+        <div id="probe-strip" class="probe-strip" hidden>
+          <div class="probe-cell">
+            <span class="probe-label mono">CHESS.COM</span>
+            <span id="probe-site-val" class="probe-val mono">—</span>
+          </div>
+          <div class="probe-cell">
+            <span class="probe-label mono">КАРТИНКИ CDN</span>
+            <span id="probe-cdn-val" class="probe-val mono">—</span>
+          </div>
+        </div>
+
+        <div id="feedback-box" class="notice-box" role="status" aria-live="polite" hidden></div>
+
+        <div class="actions-row">
+          <button id="btn-open" type="button" class="btn btn-secondary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>
+            </svg>
+            <span id="btn-open-label">Открыть Chess.com</span>
+          </button>
+          <button id="btn-check" type="button" class="btn btn-secondary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+            </svg>
+            <span>Проверить</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span class="foot-text mono">ONLY CHESS.COM // LOCAL PROXY PAC</span>
+      <button id="btn-refresh" type="button" class="link-btn mono" hidden>Обновить маршрут</button>
+    </footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

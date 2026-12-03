@@ -6,23 +6,19 @@ const manifest = JSON.parse(
   await readFile(new URL('../manifest.json', import.meta.url), 'utf8')
 );
 
-test('manifest exposes the site bridge on the review site', () => {
-  const scripts = manifest.content_scripts || [];
-  const bridge = scripts.find((entry) => (entry.js || []).includes('content/site-bridge.js'));
-  assert.ok(bridge, 'site-bridge.js must be registered as a content script');
-
-  assert.deepEqual(bridge.matches, ['https://burgeeeer.github.io/chess-review/*']);
-  assert.equal(bridge.run_at, 'document_start');
+test('page scripts and extension resources are restricted to Chess.com', () => {
+  assert.deepEqual(manifest.content_scripts.flatMap(entry => entry.matches), ['https://*.chess.com/*']);
+  assert.deepEqual(manifest.web_accessible_resources.flatMap(entry => entry.matches), ['https://*.chess.com/*']);
+  assert.equal(manifest.externally_connectable, undefined);
 });
 
-test('extension can fetch chess.com API for the site', () => {
-  const hosts = manifest.host_permissions || [];
-  assert.ok(
-    hosts.some((pattern) => pattern.includes('*.chess.com')),
-    'background fetch to api.chess.com needs host permission'
-  );
-  assert.ok(
-    (manifest.permissions || []).includes('proxy'),
-    'the extension must still be able to switch the bypass proxy'
-  );
+test('host permissions allow only Chess.com, its CDN and PAC mirrors', () => {
+  assert.deepEqual(manifest.host_permissions, [
+    '*://*.chess.com/*', '*://chess.com/*',
+    '*://*.chesscdn.com/*', '*://chesscdn.com/*',
+    '*://*.chesscomfiles.com/*', '*://chesscomfiles.com/*',
+    'https://*.thenewone.lol/*', 'https://*.prostovpn.org/*',
+  ]);
+  assert.ok(manifest.permissions.includes('proxy'));
+  assert.ok(!manifest.permissions.includes('tabs'));
 });

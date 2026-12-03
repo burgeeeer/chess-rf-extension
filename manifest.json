@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess.com Без ВПН",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Доступ к Chess.com из РФ в один клик и точный разбор партий на Stockfish 19 Full NNUE.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -26,7 +26,6 @@
   "permissions": [
     "proxy",
     "storage",
-    "tabs",
     "alarms",
     "offscreen",
     "scripting"
@@ -38,7 +37,6 @@
     "*://chesscdn.com/*",
     "*://*.chesscomfiles.com/*",
     "*://chesscomfiles.com/*",
-    "https://challenges.cloudflare.com/*",
     "https://*.thenewone.lol/*",
     "https://*.prostovpn.org/*"
   ],
@@ -56,13 +54,6 @@
         "content/review-panel.js"
       ],
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://burgeeeer.github.io/chess-review/*"
-      ],
-      "js": ["content/site-bridge.js"],
-      "run_at": "document_start"
     }
   ],
   "web_accessible_resources": [

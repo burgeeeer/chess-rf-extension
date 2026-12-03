@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess.com Без ВПН",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Доступ к Chess.com из РФ в один клик и точный разбор партий на Stockfish 19 Full NNUE.",
   "icons": {
     "16": "icons/icon-16.png",

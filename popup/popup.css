@@ -371,16 +371,56 @@ body {
 
 .foot {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
   padding: 0 1px;
 }
 
-.foot-text {
+.foot-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
+.author-link {
   font-size: 10px;
-  letter-spacing: 0.05em;
   color: var(--muted);
+  text-decoration: none;
+}
+
+.author-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.review-link {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  text-decoration: none;
+  text-align: right;
+}
+
+.review-link:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.review-link-title {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.review-link-note {
+  color: var(--muted);
+  font-size: 10px;
 }
 
 .link-btn {
@@ -399,7 +439,8 @@ body {
   text-decoration: underline;
 }
 
-button:focus-visible {
+button:focus-visible,
+a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

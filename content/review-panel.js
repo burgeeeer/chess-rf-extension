@@ -314,7 +314,7 @@
       cursor: pointer;
     }
     .nav-btn:hover { background: #222623; border-color: #a4f474; }
-    .select:focus-visible, .btn:focus-visible, .icon-btn:focus-visible, .nav-btn:focus-visible, .move-chip:focus-visible, .pgn-input:focus-visible, .site-link:focus-visible {
+    .select:focus-visible, .btn:focus-visible, .icon-btn:focus-visible, .nav-btn:focus-visible, .move-chip:focus-visible, .pgn-input:focus-visible {
       outline: 2px solid #a4f474;
       outline-offset: 2px;
     }
@@ -405,18 +405,6 @@
       font-size: 10.5px;
       color: #939c94;
     }
-    .site-link {
-      appearance: none;
-      background: transparent;
-      border: 1px solid #2c312d;
-      color: #a4f474;
-      padding: 3px 8px;
-      font-family: "JetBrains Mono", Consolas, monospace;
-      font-size: 10.5px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .site-link:hover { background: #172414; border-color: #a4f474; }
     .mono { font-family: "JetBrains Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
     [hidden] { display: none !important; }
   `;
@@ -506,7 +494,6 @@
       </div>
       <div class="panel-foot">
         <span>ENGINE // MULTIPV 3</span>
-        <button type="button" id="rf-open-site" class="site-link" title="Открыть партию на burgeeeer.github.io/chess-review">chess-review ↗</button>
       </div>
     `;
 
@@ -523,7 +510,6 @@
     ui.pgnBox = shadow.getElementById('rf-pgn-box');
     ui.pgnInput = shadow.getElementById('rf-pgn-input');
     ui.pgnRun = shadow.getElementById('rf-pgn-run');
-    ui.openSite = shadow.getElementById('rf-open-site');
     ui.notice = shadow.getElementById('rf-notice');
     ui.progress = shadow.getElementById('rf-progress');
     ui.progressText = shadow.getElementById('rf-progress-text');
@@ -549,7 +535,11 @@
 
   function updatePageAvailability() {
     const gate = Dom.isGameFinishedOnPage(location.href, document);
+    ui.pgnToggle.disabled = !gate.allowed && gate.reason === 'live';
+    ui.pgnRun.disabled = ui.pgnToggle.disabled;
     if (!gate.allowed && gate.reason === 'live') {
+      state.pgnDrawerOpen = false;
+      ui.pgnBox.hidden = true;
       ui.analyze.disabled = true;
       ui.analyze.title = 'Доступно после завершения партии';
       if (!state.review) {
@@ -622,7 +612,8 @@
   function renderBoardArrows() {
     const board = ensureArrowOverlay();
     if (!board || !arrowOverlay) return;
-    if (!state.open || !state.review || !state.review.moves.length) {
+    if (!state.open || !state.review || !state.review.moves.length ||
+        Dom.isGameFinishedOnPage(location.href, document).reason === 'live') {
       arrowOverlay.style.display = 'none';
       arrowOverlay.innerHTML = '';
       return;
@@ -823,7 +814,7 @@
 
   async function startAnalysis(fromPgnText = null) {
     const gate = Dom.isGameFinishedOnPage(location.href, document);
-    if (!fromPgnText && !gate.allowed && gate.reason === 'live') {
+    if (!gate.allowed && gate.reason === 'live') {
       setNotice('Партия ещё идёт — анализ отключён до завершения игры.', 'warn');
       return;
     }
@@ -926,25 +917,6 @@
       startAnalysis(ui.pgnInput.value);
     });
 
-    ui.openSite.addEventListener('click', () => {
-      let targetUrl = 'https://burgeeeer.github.io/chess-review/';
-      const sans = state.sans.length ? state.sans : (Dom.extractGameFromDom(document, ChessCtor)?.sans || []);
-      if (sans.length) {
-        try {
-          const chess = new ChessCtor();
-          for (const san of sans) chess.move(san);
-          const bytes = new TextEncoder().encode(chess.pgn());
-          let bin = '';
-          for (const b of bytes) bin += String.fromCharCode(b);
-          const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-          targetUrl = `https://burgeeeer.github.io/chess-review/#pgnb64=${b64}`;
-        } catch {
-          // Open base workspace if PGN serialization fails
-        }
-      }
-      window.open(targetUrl, '_blank', 'noopener');
-    });
-
     document.addEventListener('click', (e) => {
       if (!state.open || !state.review || !state.sourceIsDom) return;
       const plyNode = e.target?.closest?.('vertical-move-list [data-ply], wc-simple-move-list [data-ply], .move-list [data-ply]');
@@ -1018,7 +990,12 @@
         renderBoardArrows();
       }
       if (state.open) {
-        updatePageAvailability();
+        if (!updatePageAvailability() && (state.review || state.analyzing)) {
+          stopAnalysis();
+          state.review = null;
+          renderResults();
+          renderBoardArrows();
+        }
       }
     }, 800);
   }

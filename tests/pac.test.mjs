@@ -9,8 +9,10 @@ import {
   isValidPacSource,
 } from '../pac.js';
 
-function evalPac(pacSource) {
+function evalPac(pacSource, { dnsResolve = () => null, now = () => Date.now() } = {}) {
   const context = {
+    dnsResolve,
+    Date: { now },
     dnsDomainIs(host, domain) {
       return host.length >= domain.length && host.endsWith(domain);
     },
@@ -58,6 +60,26 @@ test('routes Chess.com via AntiZapret, leaves unlisted CDN DIRECT to avoid Squid
   assert.equal(findProxy('https://www.gosuslugi.ru/', 'www.gosuslugi.ru'), 'DIRECT');
   assert.equal(findProxy('https://mychess.com/', 'mychess.com'), 'DIRECT');
   assert.equal(findProxy('https://chess.com.evil.ru/', 'chess.com.evil.ru'), 'DIRECT');
+});
+
+test('reuses upstream DNS for Chess.com assets without caching URL routing decisions', () => {
+  let time = 0;
+  const calls = [];
+  const findProxy = evalPac(buildChessOnlyPac(`
+    function FindProxyForURL(url, host) {
+      var ip = dnsResolve(host);
+      return ip && url.indexOf('/direct') === -1 ? 'PROXY proxy.example:3128' : 'DIRECT';
+    }
+  `), { now: () => time, dnsResolve: (host) => { calls.push(host); return '192.0.2.1'; } });
+  for (let i = 0; i < 30; i++) {
+    assert.equal(findProxy('https://www.chess.com/bundles/' + i, 'www.chess.com'), 'PROXY proxy.example:3128');
+  }
+  assert.equal(findProxy('https://www.chess.com/direct', 'www.chess.com'), 'DIRECT');
+  assert.equal(findProxy('https://images.chesscomfiles.com/a.png', 'images.chesscomfiles.com'), 'DIRECT');
+  assert.deepEqual(calls, ['www.chess.com']);
+  time = 60001;
+  findProxy('https://www.chess.com/bundles/next', 'www.chess.com');
+  assert.deepEqual(calls, ['www.chess.com', 'www.chess.com']);
 });
 
 test('routes chesscomfiles.com DIRECT even when upstream PAC includes it (AntiZapret returns 403)', () => {

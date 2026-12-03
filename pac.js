@@ -33,10 +33,26 @@ export function buildChessOnlyPac(upstreamPacSource) {
   }
 
   // Isolate AntiZapret arrays inside one top-level IIFE so they initialize once per PAC load.
-  return `var _azFindProxy = (function() {
+  return `var _azFindProxy = (function(nativeDnsResolve) {
+  var dnsCache = Object.create(null);
+  var dnsCacheSize = 0;
+  function dnsResolve(host) {
+    var key = String(host).toLowerCase().replace(/\\.$/, "");
+    var now = Date.now();
+    var cached = dnsCache[key];
+    if (cached && now < cached.expires) return cached.value;
+    var value = nativeDnsResolve(host);
+    if (dnsCacheSize >= 128) {
+      dnsCache = Object.create(null);
+      dnsCacheSize = 0;
+    }
+    if (!dnsCache[key]) dnsCacheSize++;
+    dnsCache[key] = { value: value, expires: Date.now() + (value ? 60000 : 5000) };
+    return value;
+  }
 ${upstreamPacSource}
   return typeof FindProxyForURL === "function" ? FindProxyForURL : null;
-})();
+})(dnsResolve);
 
 function FindProxyForURL(url, host) {
   var h = String(host || "").toLowerCase().replace(/\\.$/, "");

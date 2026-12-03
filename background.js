@@ -447,6 +447,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
+      if (message.type === 'CHESSCOM_FETCH') {
+        const url = message.url;
+        if (sender.frameId !== 0 || !sender.url?.startsWith('https://burgeeeer.github.io/chess-review/') ||
+            typeof url !== 'string' || !/^https:\/\/api\.chess\.com\/pub\/player\/[a-z0-9_-]{1,50}\/games\/(?:archives|\d{4}\/(?:0[1-9]|1[0-2]))$/i.test(url)) {
+          sendResponse({ error: 'invalid-request' });
+          return;
+        }
+        if (!(await getState()).enabled) {
+          sendResponse({ error: 'proxy-off' });
+          return;
+        }
+        try {
+          const response = await fetch(url, {
+            credentials: 'omit',
+            redirect: 'error',
+            signal: AbortSignal.timeout(20000),
+            headers: { Accept: 'application/json' },
+          });
+          if (response.headers.get('cf-mitigated') === 'challenge') {
+            sendResponse({ error: 'challenge' });
+            return;
+          }
+          sendResponse({ status: response.status, data: response.ok ? await response.json() : null });
+        } catch {
+          sendResponse({ error: 'network' });
+        }
+        return;
+      }
+
       sendResponse({ ok: false, error: 'Неизвестная команда' });
     } catch (err) {
       sendResponse({ ok: false, error: err.message });

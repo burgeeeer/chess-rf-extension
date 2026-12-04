@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess.com Без ВПН",
-  "version": "1.2.6",
+  "version": "1.2.8",
   "description": "Доступ к Chess.com из РФ в один клик и точный разбор партий на Stockfish 19 Full NNUE.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -38,7 +38,8 @@
     "*://*.chesscomfiles.com/*",
     "*://chesscomfiles.com/*",
     "https://*.thenewone.lol/*",
-    "https://*.prostovpn.org/*"
+    "https://*.prostovpn.org/*",
+    "https://wsrv.nl/*"
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
@@ -47,6 +48,7 @@
     {
       "matches": ["https://*.chess.com/*"],
       "js": [
+        "content/image-fallback.js",
         "vendor/chess.js",
         "analysis/book.js",
         "analysis/classifier.js",

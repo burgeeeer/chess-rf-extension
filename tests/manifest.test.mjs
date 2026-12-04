@@ -12,12 +12,13 @@ test('page scripts and extension resources are restricted to Chess.com', () => {
   assert.equal(manifest.externally_connectable, undefined);
 });
 
-test('host permissions allow only Chess.com, its CDN and PAC mirrors', () => {
+test('host permissions allow only Chess.com, its CDN, image relay and PAC mirrors', () => {
   assert.deepEqual(manifest.host_permissions, [
     '*://*.chess.com/*', '*://chess.com/*',
     '*://*.chesscdn.com/*', '*://chesscdn.com/*',
     '*://*.chesscomfiles.com/*', '*://chesscomfiles.com/*',
     'https://*.thenewone.lol/*', 'https://*.prostovpn.org/*',
+    'https://wsrv.nl/*',
   ]);
   assert.ok(manifest.permissions.includes('proxy'));
   assert.ok(!manifest.permissions.includes('tabs'));

@@ -5,11 +5,11 @@ import {
   formatMirrorHost,
   isValidPacSource,
 } from './pac.js';
+import { CDN_PROBE_URL, IMAGE_RELAY_PROBE_URL, probeTarget, connectionResult } from './connectivity.js';
 
 const STORAGE_KEY = 'chessOneClickState';
 const ALARM_REFRESH = 'refresh-pac';
 const FETCH_TIMEOUT_MS = 8000;
-const PROBE_TIMEOUT_MS = 10000;
 
 const DEFAULT_STATE = {
   enabled: false,
@@ -20,6 +20,29 @@ const DEFAULT_STATE = {
 };
 
 let creatingOffscreen = null;
+let imageCheck = null;
+let imageCheckAt = 0;
+
+async function getImageState() {
+  const state = await getState();
+  if (!state.enabled) return { enabled: false, imageFallback: false };
+  if (!imageCheck || Date.now() - imageCheckAt > 60000) {
+    imageCheckAt = Date.now();
+    imageCheck = probeTarget(CDN_PROBE_URL, { image: true })
+      .catch(() => ({ ok: false }))
+      .then(cdn => ({ imageFallback: !cdn.ok }));
+  }
+  const images = await imageCheck;
+  // The user may have disabled bypass while the probe was in flight.
+  return { enabled: (await getState()).enabled, ...images };
+}
+
+async function notifyImageState(state) {
+  const tabs = await chrome.tabs.query({ url: 'https://*.chess.com/*' });
+  await Promise.all(tabs.map(tab => chrome.tabs.sendMessage(tab.id, {
+    type: 'IMAGE_FALLBACK_STATE', state,
+  }).catch(() => {})));
+}
 
 function proxyGet() {
   return new Promise((resolve, reject) => {
@@ -199,6 +222,8 @@ async function enableBypass(forceRefresh = false) {
   await chrome.alarms.create(ALARM_REFRESH, { periodInMinutes: 720 });
   const proxyAfter = await proxyGet();
   await updateBadge(true, proxyAfter);
+  imageCheck = null;
+  getImageState().then(notifyImageState).catch(() => {});
 
   return {
     ok: true,
@@ -215,68 +240,27 @@ async function disableBypass() {
   const nextState = await saveState({ ...state, enabled: false });
   const proxyAfter = await proxyGet();
   await updateBadge(false, proxyAfter);
+  imageCheck = null;
+  await notifyImageState({ enabled: false, imageFallback: false });
   return { ok: true, state: nextState, proxyInfo: proxyAfter };
 }
 
-async function probeTarget(url) {
-  const startedAt = performance.now();
-  const response = await fetch(url, {
-    method: 'GET',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-  });
-  const latencyMs = Math.round(performance.now() - startedAt);
-  await response.body?.cancel();
-  return {
-    status: response.status,
-    latencyMs,
-  };
-}
-
 async function checkConnectivity() {
-  const state = await getState();
   const [siteRes, cdnRes] = await Promise.allSettled([
     probeTarget('https://www.chess.com/'),
-    probeTarget('https://images.chesscomfiles.com/chess-themes/pieces/neo/150/wn.png'),
+    probeTarget(CDN_PROBE_URL, { image: true }),
   ]);
-
-  const site = siteRes.status === 'fulfilled' ? { ok: true, ...siteRes.value } : { ok: false, error: siteRes.reason?.message };
-  const cdn = cdnRes.status === 'fulfilled' ? { ok: true, ...cdnRes.value } : { ok: false, error: cdnRes.reason?.message };
-
-  if (site.ok && cdn.ok) {
-    if (site.status === 403) {
-      return {
-        ok: true,
-        level: 'warn',
-        site,
-        cdn,
-        hint: 'Сайт и картинки отвечают, но Cloudflare просит проверку безопасности (HTTP 403). Откройте вкладку и обновите страницу.',
-      };
-    }
-    return {
-      ok: true,
-      level: 'ok',
-      site,
-      cdn,
-      hint: state.enabled ? '' : 'Открывается напрямую без прокси расширения.',
-    };
-  }
-
-  if (site.ok && !cdn.ok) {
-    return {
-      ok: true,
-      level: 'warn',
-      site,
-      cdn,
-      hint: 'chess.com открыт, но провайдер блокирует images.chesscomfiles.com напрямую (публичный АнтиЗапрет отдаёт 403 на CDN). Добавьте chesscomfiles.com в свой прокси или локальный DPI-обход.',
-    };
-  }
-
-  const hint = !state.enabled
-    ? 'Обход выключен, прямой доступ блокируется провайдером. Нажмите «Включить Chess.com».'
-    : 'Не удалось соединиться с chess.com через АнтиЗапрет. Нажмите «Обновить маршрут» или попробуйте позже.';
-
-  return { ok: false, level: 'err', site, cdn, hint };
+  const site = siteRes.status === 'fulfilled' ? siteRes.value : { ok: false, error: siteRes.reason?.message };
+  const directCdn = cdnRes.status === 'fulfilled' ? cdnRes.value : { ok: false, error: cdnRes.reason?.message };
+  const enabled = (await getState()).enabled;
+  const relay = enabled && !directCdn.ok
+    ? await probeTarget(IMAGE_RELAY_PROBE_URL, { image: true }).catch(error => ({ ok: false, error: error.message }))
+    : null;
+  const result = connectionResult({ enabled, site, directCdn, relay });
+  imageCheckAt = Date.now();
+  imageCheck = Promise.resolve({ imageFallback: result.imageFallback });
+  await notifyImageState({ enabled, imageFallback: result.imageFallback });
+  return result;
 }
 
 function publicState(state) {
@@ -289,6 +273,7 @@ function publicState(state) {
 }
 
 const REVIEW_SCRIPTS = [
+  'content/image-fallback.js',
   'vendor/chess.js',
   'analysis/book.js',
   'analysis/classifier.js',
@@ -382,6 +367,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const proxyInfo = await proxyGet();
         await updateBadge(state.enabled, proxyInfo);
         sendResponse({ ok: true, state: publicState(state), proxyInfo });
+        return;
+      }
+
+      if (message.type === 'GET_IMAGE_FALLBACK') {
+        sendResponse({ ok: true, state: await getImageState() });
         return;
       }
 

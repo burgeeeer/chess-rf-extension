@@ -36,6 +36,8 @@
       font-weight: 700;
       letter-spacing: 0.03em;
       cursor: pointer;
+      touch-action: none;
+      user-select: none;
       transition: background-color 120ms, color 120ms;
     }
     .launcher:hover { background: #222623; color: #a4f474; }
@@ -129,6 +131,10 @@
     .select { padding: 0 8px; }
     .btn { padding: 0 11px; display: inline-flex; align-items: center; gap: 6px; }
     .btn:hover:not(:disabled) { background: #2b302c; border-color: #a4f474; }
+    .saved-list { display:flex; flex-direction:column; gap:6px; padding:10px; background:#1a1d1b; }
+    .saved-row { display:flex; gap:6px; align-items:center; }
+    .saved-open { flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .saved-delete { flex:none; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary {
       flex: 1;
@@ -426,6 +432,11 @@
     lastUrl: location.href,
     notice: null,
   };
+  const SAVED_KEY = 'chessRfSavedGames';
+  const LAUNCHER_KEY = 'chessRfLauncherPosition';
+  let savedGames = [];
+  let launcherDrag = null;
+  let suppressLauncherClick = false;
 
   let host = null;
   let shadow = null;
@@ -476,6 +487,7 @@
         <button type="button" id="rf-analyze" class="btn btn-primary">Анализировать</button>
         <button type="button" id="rf-stop" class="btn btn-danger" hidden>Стоп</button>
         <button type="button" id="rf-pgn-toggle" class="btn">PGN</button>
+        <button type="button" id="rf-saved-toggle" class="btn">Сохранённые</button>
       </div>
       <div class="body">
         <div id="rf-notice" class="notice" role="status" aria-live="polite" hidden></div>
@@ -483,6 +495,7 @@
           <textarea id="rf-pgn-input" class="pgn-input" aria-label="Текст PGN партии" placeholder="Вставьте PGN партии..."></textarea>
           <button type="button" id="rf-pgn-run" class="btn btn-primary">Разобрать PGN</button>
         </div>
+        <div id="rf-saved-list" class="saved-list" hidden></div>
         <div id="rf-progress" class="progress-wrap" hidden>
           <div class="progress-top">
             <span>Анализ Stockfish 19 Full NNUE...</span>
@@ -510,6 +523,8 @@
     ui.pgnBox = shadow.getElementById('rf-pgn-box');
     ui.pgnInput = shadow.getElementById('rf-pgn-input');
     ui.pgnRun = shadow.getElementById('rf-pgn-run');
+    ui.savedToggle = shadow.getElementById('rf-saved-toggle');
+    ui.savedList = shadow.getElementById('rf-saved-list');
     ui.notice = shadow.getElementById('rf-notice');
     ui.progress = shadow.getElementById('rf-progress');
     ui.progressText = shadow.getElementById('rf-progress-text');
@@ -517,7 +532,88 @@
     ui.results = shadow.getElementById('rf-results');
 
     bindEvents();
+    loadSavedGames();
+    chrome.storage.local.get(LAUNCHER_KEY).then(data => {
+      if (data[LAUNCHER_KEY]) placeLauncher(data[LAUNCHER_KEY]);
+    }).catch(() => {});
     updatePageAvailability();
+  }
+
+  function placeLauncher(position) {
+    const width = ui.launcher.offsetWidth || 190;
+    const height = ui.launcher.offsetHeight || 40;
+    const x = Math.max(0, Math.min(innerWidth - width, Number(position.x) || 0));
+    const y = Math.max(0, Math.min(innerHeight - height, Number(position.y) || 0));
+    Object.assign(ui.launcher.style, { left: `${x}px`, top: `${y}px`, right: 'auto', bottom: 'auto' });
+  }
+
+  async function loadSavedGames() {
+    try {
+      const data = await chrome.storage.local.get(SAVED_KEY);
+      savedGames = Array.isArray(data[SAVED_KEY]) ? data[SAVED_KEY] : [];
+      renderSavedGames();
+    } catch { setNotice('Не удалось прочитать сохранённые партии.', 'warn'); }
+  }
+
+  function renderSavedGames() {
+    ui.savedList.replaceChildren();
+    if (!savedGames.length) {
+      ui.savedList.textContent = 'Пока нет сохранённых партий. Завершите разбор — партия сохранится автоматически.';
+      return;
+    }
+    savedGames.forEach((game, index) => {
+      const row = document.createElement('div');
+      row.className = 'saved-row';
+      const open = document.createElement('button');
+      open.type = 'button'; open.className = 'btn saved-open';
+      open.textContent = `${game.title} · ${new Date(game.savedAt).toLocaleDateString('ru-RU')}`;
+      open.addEventListener('click', () => openSavedGame(index));
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'btn saved-delete';
+      remove.textContent = 'Удалить';
+      remove.setAttribute('aria-label', `Удалить ${game.title}`);
+      remove.addEventListener('click', async () => {
+        savedGames.splice(index, 1);
+        await chrome.storage.local.set({ [SAVED_KEY]: savedGames });
+        renderSavedGames();
+      });
+      row.append(open, remove);
+      ui.savedList.append(row);
+    });
+  }
+
+  function openSavedGame(index) {
+    if (Dom.isGameFinishedOnPage(location.href, document).reason === 'live') {
+      setNotice('Сохранённые разборы недоступны во время живой игры.', 'warn');
+      return;
+    }
+    const game = savedGames[index];
+    if (!game?.review || !Array.isArray(game.sans)) return;
+    state.sourceIsDom = false;
+    state.sans = game.sans;
+    state.evals = game.evals;
+    state.opening = game.opening;
+    state.review = game.review;
+    state.currentPly = game.sans.length;
+    ui.savedList.hidden = true;
+    setNotice(`Открыт сохранённый разбор: ${game.title}`);
+    renderResults();
+    renderBoardArrows();
+  }
+
+  async function saveCompletedGame() {
+    const sans = [...state.sans];
+    const title = state.opening?.name || `Партия на ${Math.ceil(sans.length / 2)} ходов`;
+    const game = {
+      id: sans.join(' '), title, savedAt: Date.now(), sans,
+      evals: state.evals.map(({ cp, mate, bestMove }) => ({ cp, mate, bestMove })),
+      opening: state.opening, review: state.review,
+    };
+    savedGames = [game, ...savedGames.filter(item => item.id !== game.id)].slice(0, 10);
+    try {
+      await chrome.storage.local.set({ [SAVED_KEY]: savedGames });
+      renderSavedGames();
+    } catch { setNotice('Не удалось сохранить разбор: хранилище браузера заполнено.', 'warn'); }
   }
 
   function setNotice(text, level = 'info') {
@@ -537,9 +633,11 @@
     const gate = Dom.isGameFinishedOnPage(location.href, document);
     ui.pgnToggle.disabled = !gate.allowed && gate.reason === 'live';
     ui.pgnRun.disabled = ui.pgnToggle.disabled;
+    ui.savedToggle.disabled = ui.pgnToggle.disabled;
     if (!gate.allowed && gate.reason === 'live') {
       state.pgnDrawerOpen = false;
       ui.pgnBox.hidden = true;
+      ui.savedList.hidden = true;
       ui.analyze.disabled = true;
       ui.analyze.title = 'Доступно после завершения партии';
       if (!state.review) {
@@ -884,7 +982,32 @@
   }
 
   function bindEvents() {
+    ui.launcher.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      const rect = ui.launcher.getBoundingClientRect();
+      launcherDrag = { id: event.pointerId, startX: event.clientX, startY: event.clientY,
+        left: rect.left, top: rect.top, moved: false };
+      ui.launcher.setPointerCapture(event.pointerId);
+    });
+    ui.launcher.addEventListener('pointermove', event => {
+      if (!launcherDrag || event.pointerId !== launcherDrag.id) return;
+      const dx = event.clientX - launcherDrag.startX;
+      const dy = event.clientY - launcherDrag.startY;
+      if (Math.hypot(dx, dy) > 5) launcherDrag.moved = true;
+      if (launcherDrag.moved) placeLauncher({ x: launcherDrag.left + dx, y: launcherDrag.top + dy });
+    });
+    ui.launcher.addEventListener('pointerup', event => {
+      if (!launcherDrag || event.pointerId !== launcherDrag.id) return;
+      if (launcherDrag.moved) {
+        suppressLauncherClick = true;
+        const rect = ui.launcher.getBoundingClientRect();
+        chrome.storage.local.set({ [LAUNCHER_KEY]: { x: rect.left, y: rect.top } }).catch(() => {});
+      }
+      launcherDrag = null;
+    });
+    ui.launcher.addEventListener('pointercancel', () => { launcherDrag = null; });
     ui.launcher.addEventListener('click', () => {
+      if (suppressLauncherClick) { suppressLauncherClick = false; return; }
       state.open = true;
       ui.panel.hidden = false;
       ui.launcher.hidden = true;
@@ -909,6 +1032,9 @@
     ui.pgnToggle.addEventListener('click', () => {
       state.pgnDrawerOpen = !state.pgnDrawerOpen;
       ui.pgnBox.hidden = !state.pgnDrawerOpen;
+    });
+    ui.savedToggle.addEventListener('click', () => {
+      ui.savedList.hidden = !ui.savedList.hidden;
     });
 
     ui.pgnRun.addEventListener('click', () => {
@@ -940,7 +1066,13 @@
     });
 
     window.addEventListener('scroll', syncArrowOverlayPosition, true);
-    window.addEventListener('resize', syncArrowOverlayPosition);
+    window.addEventListener('resize', () => {
+      syncArrowOverlayPosition();
+      if (ui.launcher.style.left) {
+        const rect = ui.launcher.getBoundingClientRect();
+        placeLauncher({ x: rect.left, y: rect.top });
+      }
+    });
 
     chrome.runtime.onMessage.addListener((msg) => {
       if (!msg) return;
@@ -972,6 +1104,7 @@
         setNotice('');
         renderResults();
         renderBoardArrows();
+        saveCompletedGame();
       } else if (msg.type === 'ANALYSIS_ERROR') {
         state.analyzing = false;
         ui.analyze.hidden = false;

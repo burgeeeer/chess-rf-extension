@@ -43,9 +43,9 @@ function showNotice(text, kind = 'neutral') {
 
 function renderProbeCell(target, probe, isSite) {
   target.className = 'probe-val mono';
-  if (!probe || !probe.ok) {
+  if (!probe || (!probe.ok && !(isSite && probe.status === 403))) {
     target.classList.add('is-err');
-    target.textContent = 'Нет ответа';
+    target.textContent = probe?.status ? `HTTP ${probe.status}` : 'Нет ответа';
     return;
   }
   if (isSite && probe.status === 403) {
@@ -54,7 +54,7 @@ function renderProbeCell(target, probe, isSite) {
     return;
   }
   target.classList.add('is-ok');
-  target.textContent = `${probe.status} · ${probe.latencyMs} мс`;
+  target.textContent = `${probe.via ? probe.via + ' · ' : ''}${probe.status} · ${probe.latencyMs} мс`;
 }
 
 function renderState(state, proxyInfo) {
